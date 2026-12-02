@@ -44,6 +44,7 @@ input[type=range]{width:100%;min-height:40px}
  .sheet .ft{font-size:10pt;color:#475569;text-align:right}
  .ansSec h2{margin:0 0 4mm;font-size:16pt}
  .agrid{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+ .agrid.one{grid-template-columns:1fr}
  .agrid figure{margin:0;break-inside:avoid}
  .agrid svg{width:100%;height:auto;display:block}
  .agrid figcaption{font-size:9pt;color:#475569}
@@ -266,9 +267,14 @@ function pickEnds(G,mode,rng){
     for(let i=0;i<N;i++){const d=(G.cells[i].cx-bx)**2+(G.cells[i].cy-by)**2;if(d<bd){bd=d;goal=i}}
     start=far(bfsOpen(G,goal).dist,cand);so=openOuter(start);
   }else{
+    const thr=.6*Math.max(G.bbox.w,G.bbox.h);
+    const farFrom=ref=>{
+      const list=cand.filter(i=>Math.hypot(G.cells[i].cx-G.cells[ref].cx,G.cells[i].cy-G.cells[ref].cy)>=thr);
+      return far(bfsOpen(G,ref).dist,list.length?list:cand);
+    };
     const a=cand[rng()*cand.length|0];
-    goal=far(bfsOpen(G,a).dist,cand);
-    start=far(bfsOpen(G,goal).dist,cand);
+    goal=farFrom(a);
+    start=farFrom(goal);
     so=openOuter(start);go=openOuter(goal);
   }
   return{start,goal,so,go};
@@ -412,7 +418,7 @@ $('printBtn').onclick=()=>{
     sheets+=`<section class="sheet"><div><h1>${title}</h1><div class="nm">なまえ：＿＿＿＿＿＿＿＿＿＿　　じかん：＿＿＿ふん＿＿＿びょう</div></div><div class="mz">${svgMarkup(m)}</div><div class="ft">めいろ番号 ${sd} ・ スタート（S）からゴール（G）まで</div></section>`;
     if(withAns&&!(same&&k>0))ans+=`<figure>${svgMarkup(m,{answer:true})}<figcaption>めいろ番号 ${sd}</figcaption></figure>`;
   }
-  $('printArea').innerHTML=sheets+(withAns?`<section class="ansSec"><h2>こたえ</h2><div class="agrid">${ans}</div></section>`:'');
+  $('printArea').innerHTML=sheets+(withAns?`<section class="ansSec"><h2>こたえ</h2><div class="agrid${same?' one':''}">${ans}</div></section>`:'');
   window.print();
 };
 
