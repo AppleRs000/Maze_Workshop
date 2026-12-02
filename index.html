@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>めいろ工房</title>
+<style>
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:#f1f5f9;color:#1e293b;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;line-height:1.5}
+.top{background:linear-gradient(135deg,#6366f1,#0ea5e9);color:#fff;padding:14px 16px}
+.top h1{margin:0;font-size:22px}
+.top p{margin:2px 0 0;font-size:13px;opacity:.9}
+main{max-width:860px;margin:0 auto;padding:12px;display:grid;gap:12px}
+.card{background:#fff;border-radius:16px;padding:14px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;min-height:44px;padding:8px 14px;border:1px solid #cbd5e1;background:#fff;border-radius:12px;cursor:pointer}
+button:active{transform:scale(.97)}
+button.primary{background:#6366f1;border-color:#6366f1;color:#fff;font-weight:700}
+button.on{background:#e0e7ff;border-color:#6366f1}
+.presets button{flex:1;min-width:70px}
+.lab{font-size:13px;color:#475569;margin:8px 0 4px;font-weight:600}
+details{margin-top:10px}
+summary{cursor:pointer;font-weight:700;padding:6px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:8px}
+.grid label{display:flex;flex-direction:column;font-size:13px;color:#475569;font-weight:600;gap:4px}
+select,input[type=number],input[type=text]{font:inherit;min-height:40px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#1e293b;width:100%}
+input[type=range]{width:100%;min-height:40px}
+#status{font-size:13px;color:#475569;margin-bottom:6px}
+#maze svg{display:block;width:100%;height:auto;max-height:78vh;margin:0 auto;touch-action:none;background:#fff;border-radius:8px;user-select:none;-webkit-user-select:none}
+#msg{min-height:28px;margin-top:8px;font-weight:700;font-size:18px;text-align:center;color:#16a34a}
+#timer{font-size:13px;color:#475569;text-align:center}
+.help{font-size:12px;color:#64748b;text-align:center;margin-top:4px}
+#printArea{display:none}
+@media print{
+ @page{size:A4 portrait;margin:12mm}
+ body{background:#fff}
+ body>*:not(#printArea){display:none!important}
+ #printArea{display:block}
+ .sheet{display:flex;flex-direction:column;gap:6mm}
+ .sheet+.sheet,.ansSec{break-before:page;page-break-before:always}
+ .sheet h1{margin:0;font-size:22pt}
+ .sheet .nm{font-size:12pt;margin-top:2mm}
+ .sheet .mz svg{display:block;width:100%;height:auto;max-height:218mm;margin:0 auto}
+ .sheet .ft{font-size:10pt;color:#475569;text-align:right}
+ .ansSec h2{margin:0 0 4mm;font-size:16pt}
+ .agrid{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+ .agrid figure{margin:0;break-inside:avoid}
+ .agrid svg{width:100%;height:auto;display:block}
+ .agrid figcaption{font-size:9pt;color:#475569}
+}
+</style>
+</head>
+<body>
+<header class="top">
+ <h1>🧩 めいろ工房</h1>
+ <p>ボタンを押すたびに新しい迷路。画面で遊ぶ・紙にまとめて印刷</p>
+</header>
+<main>
+ <section class="card">
+  <div class="lab">むずかしさ</div>
+  <div class="row presets">
+   <button data-p="1">かんたん</button>
+   <button data-p="2" class="on">ふつう</button>
+   <button data-p="3">むずかしい</button>
+   <button data-p="4">ちょうむずかしい</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+   <button class="primary" id="newBtn">🎲 新しい迷路</button>
+   <button id="ansBtn">答えを見る</button>
+   <button id="resetBtn">もう一度</button>
+  </div>
+  <details>
+   <summary>くわしい設定（かたち・大きさ・つくり方）</summary>
+   <div class="grid">
+    <label>かたち
+     <select id="shape">
+      <option value="random">おまかせ</option>
+      <option value="square" selected>四角</option>
+      <option value="hex">六角形</option>
+      <option value="circle">円形</option>
+     </select></label>
+    <label>つくり方
+     <select id="algo">
+      <option value="random">おまかせ</option>
+      <option value="dfs">長い一本道タイプ</option>
+      <option value="prim">分かれ道いっぱいタイプ</option>
+      <option value="kruskal" selected>バランスタイプ</option>
+      <option value="wilson">くせなしタイプ</option>
+     </select></label>
+    <label>ゴールの場所
+     <select id="goal">
+      <option value="edge" selected>はしからはし</option>
+      <option value="center">まんなかがゴール</option>
+     </select></label>
+    <label>大きさ <span id="sizeOut"></span>
+     <input type="range" id="size" min="1" max="10" value="5"></label>
+    <label>たて・よこ（四角・六角形）
+     <select id="aspect">
+      <option value="square" selected>正方形</option>
+      <option value="tall">たて長</option>
+      <option value="wide">よこ長</option>
+     </select></label>
+    <label>遠回りできる道
+     <select id="loops">
+      <option value="0" selected>なし</option>
+      <option value="0.3">少し</option>
+      <option value="0.7">多め</option>
+     </select></label>
+    <label>迷路番号
+     <input type="number" id="seed" min="1" max="999999" step="1"></label>
+   </div>
+  </details>
+ </section>
+
+ <section class="card">
+  <div id="status"></div>
+  <div id="maze"></div>
+  <div id="msg"></div>
+  <div id="timer"></div>
+  <div class="help">指やマウスでスタートからなぞる／矢印キーでも動かせます</div>
+ </section>
+
+ <section class="card">
+  <div class="lab">📄 印刷（いま画面に出ている迷路を印刷します）</div>
+  <div class="grid">
+   <label>プリントのタイトル<input type="text" id="ptitle" value="めいろ"></label>
+   <label>枚数（1〜40）<input type="number" id="pcount" min="1" max="40" value="1"></label>
+   <label style="justify-content:flex-end;flex-direction:row;align-items:center;gap:8px">
+    <input type="checkbox" id="psame" checked style="width:20px;height:20px"> 全部同じ迷路にする（外すと1枚ごとに違う迷路）</label>
+   <label style="justify-content:flex-end;flex-direction:row;align-items:center;gap:8px">
+    <input type="checkbox" id="pans" checked style="width:20px;height:20px"> 答えのページもつける</label>
+  </div>
+  <div class="row" style="margin-top:10px"><button class="primary" id="printBtn">🖨 印刷する（PDF保存もここから）</button></div>
+ </section>
+</main>
+<div id="printArea"></div>
+
+<script>
+/*LOGIC_START*/
+const ALGOS=['dfs','prim','kruskal','wilson'];
+const SHAPE_NAME={square:'四角',hex:'六角形',circle:'円形'};
+const ALGO_NAME={dfs:'長い一本道',prim:'分かれ道いっぱい',kruskal:'バランス',wilson:'くせなし'};
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function shuffle(a,rng){for(let i=a.length-1;i>0;i--){const j=rng()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+const fx=x=>Math.round(x*100)/100;
+
+function mk(){return{cells:[],edges:[],adj:[],outer:[],bbox:null,dim:10}}
+function addCell(G,cx,cy){G.cells.push({cx,cy});G.adj.push([]);G.outer.push([]);return G.cells.length-1}
+function addEdge(G,a,b,d,mx,my){const i=G.edges.length;G.edges.push({a,b,d,mx,my,open:false});if(b>=0){G.adj[a].push({n:b,e:i});G.adj[b].push({n:a,e:i})}else G.outer[a].push(i)}
+
+function buildSquare(cols,rows){
+  const G=mk(),s=10;
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)addCell(G,(c+.5)*s,(r+.5)*s);
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    const id=r*cols+c,x=c*s,y=r*s;
+    addEdge(G,id,c<cols-1?id+1:-1,`M${x+s} ${y}V${y+s}`,x+s,y+s/2);
+    addEdge(G,id,r<rows-1?id+cols:-1,`M${x} ${y+s}H${x+s}`,x+s/2,y+s);
+    if(c===0)addEdge(G,id,-1,`M${x} ${y}V${y+s}`,x,y+s/2);
+    if(r===0)addEdge(G,id,-1,`M${x} ${y}H${x+s}`,x+s/2,y);
+  }
+  G.bbox={x:0,y:0,w:cols*s,h:rows*s};G.dim=Math.max(cols,rows);return G;
+}
+function buildHex(cols,rows){
+  const G=mk(),R=6,W=Math.sqrt(3)*R;
+  const ctr=(r,c)=>[W*(c+0.5*(r&1))+W/2,1.5*R*r+R];
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const p=ctr(r,c);addCell(G,p[0],p[1])}
+  const ED=[[[0,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0]],[[0,1],[1,1],[1,0],[0,-1],[-1,0],[-1,1]]];
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    const id=r*cols+c,[cx,cy]=ctr(r,c);
+    for(let k=0;k<6;k++){
+      const dr=ED[r&1][k][0],dc=ED[r&1][k][1],nr=r+dr,nc=c+dc;
+      const inb=nr>=0&&nr<rows&&nc>=0&&nc<cols,nid=nr*cols+nc;
+      if(inb&&nid<id)continue;
+      const a1=(60*k-30)*Math.PI/180,a2=(60*k+30)*Math.PI/180;
+      const x1=cx+R*Math.cos(a1),y1=cy+R*Math.sin(a1),x2=cx+R*Math.cos(a2),y2=cy+R*Math.sin(a2);
+      addEdge(G,id,inb?nid:-1,`M${fx(x1)} ${fx(y1)}L${fx(x2)} ${fx(y2)}`,(x1+x2)/2,(y1+y2)/2);
+    }
+  }
+  G.bbox={x:0,y:0,w:W*(cols+0.5),h:1.5*R*(rows-1)+2*R};G.dim=Math.max(cols,rows);return G;
+}
+function buildCircle(R){
+  const G=mk(),w=10,n=[1];
+  for(let i=1;i<R;i++){n.push(n[i-1]*Math.max(1,Math.round(2*Math.PI*i/n[i-1])))}
+  const base=[];let tot=0;for(let i=0;i<R;i++){base.push(tot);tot+=n[i]}
+  const P=(r,t)=>[r*Math.cos(t),r*Math.sin(t)];
+  for(let i=0;i<R;i++)for(let j=0;j<n[i];j++){
+    if(i===0){addCell(G,0,0);continue}
+    const tm=2*Math.PI*(j+.5)/n[i],p=P((i+.5)*w,tm);addCell(G,p[0],p[1]);
+  }
+  for(let i=0;i<R;i++)for(let j=0;j<n[i];j++){
+    const id=base[i]+j,t0=2*Math.PI*j/n[i],t1=2*Math.PI*(j+1)/n[i],tm=(t0+t1)/2;
+    if(i>0){
+      const r=i*w,ratio=n[i]/n[i-1],par=base[i-1]+Math.floor(j/ratio);
+      const a=P(r,t0),b=P(r,t1),m=P(r,tm);
+      addEdge(G,id,par,`M${fx(a[0])} ${fx(a[1])}A${r} ${r} 0 0 1 ${fx(b[0])} ${fx(b[1])}`,m[0],m[1]);
+      const nb=base[i]+(j+1)%n[i],c=P(r,t1),d=P((i+1)*w,t1),m2=P((i+.5)*w,t1);
+      addEdge(G,id,nb,`M${fx(c[0])} ${fx(c[1])}L${fx(d[0])} ${fx(d[1])}`,m2[0],m2[1]);
+    }
+    if(i===R-1){
+      const r=(i+1)*w,a=P(r,t0),b=P(r,t1),m=P(r,tm);
+      addEdge(G,id,-1,`M${fx(a[0])} ${fx(a[1])}A${r} ${r} 0 0 1 ${fx(b[0])} ${fx(b[1])}`,m[0],m[1]);
+    }
+  }
+  G.bbox={x:-R*w,y:-R*w,w:2*R*w,h:2*R*w};G.dim=2*R;return G;
+}
+
+function carve(G,algo,rng){
+  const N=G.cells.length,E=G.edges,adj=G.adj,start=rng()*N|0;
+  if(algo==='dfs'){
+    const vis=new Uint8Array(N),st=[start];vis[start]=1;
+    while(st.length){
+      const u=st[st.length-1],c=adj[u].filter(x=>!vis[x.n]);
+      if(!c.length){st.pop();continue}
+      const x=c[rng()*c.length|0];E[x.e].open=true;vis[x.n]=1;st.push(x.n);
+    }
+  }else if(algo==='prim'){
+    const vis=new Uint8Array(N);vis[start]=1;const fr=adj[start].map(x=>x.e);
+    while(fr.length){
+      const k=rng()*fr.length|0,e=fr[k];fr[k]=fr[fr.length-1];fr.pop();
+      const ed=E[e],a=vis[ed.a],b=vis[ed.b];if(a&&b)continue;
+      const u=a?ed.b:ed.a;ed.open=true;vis[u]=1;
+      for(const x of adj[u])if(!vis[x.n])fr.push(x.e);
+    }
+  }else if(algo==='kruskal'){
+    const par=Int32Array.from({length:N},(_,i)=>i);
+    const find=x=>{while(par[x]!==x){par[x]=par[par[x]];x=par[x]}return x};
+    const ids=[];E.forEach((e,i)=>{if(e.b>=0)ids.push(i)});shuffle(ids,rng);
+    for(const i of ids){const ra=find(E[i].a),rb=find(E[i].b);if(ra!==rb){par[ra]=rb;E[i].open=true}}
+  }else{
+    const inM=new Uint8Array(N),nx=new Int32Array(N),ne=new Int32Array(N);inM[start]=1;
+    const order=shuffle(Array.from({length:N},(_,i)=>i),rng);
+    for(const s of order){
+      if(inM[s])continue;let u=s;
+      while(!inM[u]){const a=adj[u],c=a[rng()*a.length|0];nx[u]=c.n;ne[u]=c.e;u=c.n}
+      u=s;while(!inM[u]){E[ne[u]].open=true;inM[u]=1;u=nx[u]}
+    }
+  }
+}
+function openDeg(G,i){let d=0;for(const x of G.adj[i])if(G.edges[x.e].open)d++;return d}
+function braid(G,p,rng){
+  if(p<=0)return;
+  const N=G.cells.length,deg=[];for(let i=0;i<N;i++)deg.push(openDeg(G,i));
+  for(const i of shuffle(Array.from({length:N},(_,k)=>k),rng)){
+    if(deg[i]!==1||rng()>=p)continue;
+    const cl=G.adj[i].filter(x=>!G.edges[x.e].open);if(!cl.length)continue;
+    const pref=cl.filter(x=>deg[x.n]===1),pool=pref.length?pref:cl,x=pool[rng()*pool.length|0];
+    G.edges[x.e].open=true;deg[i]++;deg[x.n]++;
+  }
+}
+function bfsOpen(G,s){
+  const N=G.cells.length,dist=new Int32Array(N).fill(-1),pn=new Int32Array(N).fill(-1),pe=new Int32Array(N).fill(-1);
+  const q=[s];dist[s]=0;
+  for(let h=0;h<q.length;h++){
+    const u=q[h];
+    for(const x of G.adj[u]){if(!G.edges[x.e].open||dist[x.n]>=0)continue;dist[x.n]=dist[u]+1;pn[x.n]=u;pe[x.n]=x.e;q.push(x.n)}
+  }
+  return{dist,pn,pe};
+}
+function pickEnds(G,mode,rng){
+  const N=G.cells.length,cand=[];for(let i=0;i<N;i++)if(G.outer[i].length)cand.push(i);
+  const far=(d,list)=>{let b=-1,bv=-1;for(const i of list){const v=d[i]+rng()*.5;if(v>bv){bv=v;b=i}}return b};
+  const openOuter=c=>{const a=G.outer[c],e=a[rng()*a.length|0];G.edges[e].open=true;return e};
+  let start,goal,so=-1,go=-1;
+  if(mode==='center'){
+    const bx=G.bbox.x+G.bbox.w/2,by=G.bbox.y+G.bbox.h/2;let bd=1e18;goal=0;
+    for(let i=0;i<N;i++){const d=(G.cells[i].cx-bx)**2+(G.cells[i].cy-by)**2;if(d<bd){bd=d;goal=i}}
+    start=far(bfsOpen(G,goal).dist,cand);so=openOuter(start);
+  }else{
+    const a=cand[rng()*cand.length|0];
+    goal=far(bfsOpen(G,a).dist,cand);
+    start=far(bfsOpen(G,goal).dist,cand);
+    so=openOuter(start);go=openOuter(goal);
+  }
+  return{start,goal,so,go};
+}
+function solve(G,s,g){
+  const b=bfsOpen(G,s),nodes=[],edges=[];let u=g;
+  if(b.dist[g]<0)return null;
+  while(u!==s){nodes.push(u);edges.push(b.pe[u]);u=b.pn[u]}
+  nodes.push(s);nodes.reverse();edges.reverse();return{nodes,edges};
+}
+function makeMaze(seed,o){
+  const rng=mulberry32((Math.imul(seed,2654435761)^0x5bd1e995)>>>0);rng();rng();rng();
+  const shape=o.shape==='random'?['square','hex','circle'][rng()*3|0]:o.shape;
+  const algo=o.algo==='random'?ALGOS[rng()*4|0]:o.algo;
+  let G,sizeTxt;
+  if(shape==='circle'){const R=Math.round(3+(o.v-1)*17/9);G=buildCircle(R);sizeTxt=R+'重'}
+  else{
+    const n=shape==='square'?Math.round(5+(o.v-1)*35/9):Math.round(4+(o.v-1)*24/9);
+    let cols=n,rows=n;
+    if(o.aspect==='tall')rows=Math.min(50,Math.round(n*1.3));
+    if(o.aspect==='wide')cols=Math.min(50,Math.round(n*1.3));
+    G=shape==='square'?buildSquare(cols,rows):buildHex(cols,rows);sizeTxt=cols+'×'+rows;
+  }
+  carve(G,algo,rng);braid(G,o.loops,rng);
+  const ends=pickEnds(G,o.goal,rng),sol=solve(G,ends.start,ends.goal);
+  let dead=0;for(let i=0;i<G.cells.length;i++)if(i!==ends.start&&i!==ends.goal&&openDeg(G,i)===1)dead++;
+  return{seed,G,shape,algo,sizeTxt,start:ends.start,goal:ends.goal,so:ends.so,go:ends.go,sol,dead};
+}
+function ptsOf(G,pts){return pts.map(p=>fx(p[0])+','+fx(p[1])).join(' ')}
+function cc(G,i){return[G.cells[i].cx,G.cells[i].cy]}
+function em(G,e){return[G.edges[e].mx,G.edges[e].my]}
+function answerPts(m){
+  const G=m.G,s=m.sol,p=[];
+  if(m.so>=0)p.push(em(G,m.so));
+  p.push(cc(G,s.nodes[0]));
+  for(let k=0;k<s.edges.length;k++){p.push(em(G,s.edges[k]));p.push(cc(G,s.nodes[k+1]))}
+  if(m.go>=0)p.push(em(G,m.go));
+  return p;
+}
+function swOf(G){return Math.min(1.5,Math.max(.6,22/G.dim))}
+function poly(G,pts,col,w,op){return`<polyline points="${ptsOf(G,pts)}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`}
+function marker(G,i,col,txt){const c=cc(G,i);return`<circle cx="${fx(c[0])}" cy="${fx(c[1])}" r="3.3" fill="${col}"/><text x="${fx(c[0])}" y="${fx(c[1])}" font-size="4.4" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">${txt}</text>`}
+function markers(m){return marker(m.G,m.start,'#16a34a','S')+marker(m.G,m.goal,'#dc2626','G')}
+function svgMarkup(m,opt){
+  opt=opt||{};const G=m.G,bb=G.bbox,pad=4,sw=swOf(G);
+  const walls=G.edges.filter(e=>!e.open).map(e=>e.d).join('');
+  let h=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${fx(bb.x-pad)} ${fx(bb.y-pad)} ${fx(bb.w+2*pad)} ${fx(bb.h+2*pad)}"${opt.id?` id="${opt.id}"`:''}>`;
+  h+=`<path d="${walls}" fill="none" stroke="#1e293b" stroke-width="${fx(sw)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if(opt.live)h+='<g class="dyn"></g>';
+  else{if(opt.answer&&m.sol)h+=poly(G,answerPts(m),'#ef4444',fx(Math.max(1.2,sw*1.2)),.85);h+=markers(m)}
+  return h+'</svg>';
+}
+/*LOGIC_END*/
+
+/* ===== 画面まわり ===== */
+const $=id=>document.getElementById(id);
+let S=null,showAns=false,dragging=false,seed=1;
+const PRESETS={1:{v:3,algo:'prim',loops:'0.3'},2:{v:5,algo:'kruskal',loops:'0'},3:{v:7,algo:'wilson',loops:'0'},4:{v:10,algo:'dfs',loops:'0'}};
+
+function readOpts(){return{shape:$('shape').value,algo:$('algo').value,goal:$('goal').value,v:+$('size').value,aspect:$('aspect').value,loops:+$('loops').value}}
+function generate(){
+  seed=Math.max(1,Math.min(999999,Math.floor(+$('seed').value)||1));$('seed').value=seed;
+  $('sizeOut').textContent=$('size').value+' / 10';
+  const m=makeMaze(seed,readOpts());
+  S={m,trail:[{n:m.start,e:-1}],t0:null,tEnd:null,done:false};
+  showAns=false;$('ansBtn').textContent='答えを見る';$('msg').textContent='';$('timer').textContent='';
+  $('status').textContent=`迷路番号 ${seed} ・ ${SHAPE_NAME[m.shape]} ${m.sizeTxt} ・ ${ALGO_NAME[m.algo]}タイプ ・ 行き止まり ${m.dead}か所`;
+  $('maze').innerHTML=svgMarkup(m,{id:'mazeSvg',live:true});
+  drawDyn();
+}
+function drawDyn(){
+  const g=$('maze').querySelector('.dyn');if(!g||!S)return;
+  const m=S.m,G=m.G,sw=swOf(G),lw=fx(Math.max(1.2,sw*1.2));let h='';
+  if(showAns&&m.sol)h+=poly(G,answerPts(m),'#ef4444',lw,.85);
+  if(S.trail.length>1){
+    const p=[cc(G,S.trail[0].n)];
+    for(let k=1;k<S.trail.length;k++){p.push(em(G,S.trail[k].e));p.push(cc(G,S.trail[k].n))}
+    h+=poly(G,p,'#2563eb',lw,.9);
+  }
+  h+=markers(m);
+  const c=cc(G,S.trail[S.trail.length-1].n);
+  h+=`<circle cx="${fx(c[0])}" cy="${fx(c[1])}" r="2.6" fill="#f59e0b" stroke="#fff" stroke-width=".8"/>`;
+  g.innerHTML=h;
+}
+function go(x){
+  if(!S||S.done)return false;
+  if(!S.t0)S.t0=performance.now();
+  const t=S.trail;
+  if(t.length>1&&t[t.length-2].n===x.n)t.pop();else t.push({n:x.n,e:x.e});
+  if(x.n===S.m.goal){S.done=true;S.tEnd=performance.now();
+    $('msg').textContent=`🎉 ゴール！ ${((S.tEnd-S.t0)/1000).toFixed(1)}秒 ・ ${t.length-1}マス`;}
+  drawDyn();return true;
+}
+function stepToward(p){
+  const G=S.m.G,cur=S.trail[S.trail.length-1].n,c=cc(G,cur);
+  let bd=(p[0]-c[0])**2+(p[1]-c[1])**2,best=null;
+  for(const x of G.adj[cur]){
+    if(!G.edges[x.e].open)continue;
+    const q=cc(G,x.n),d=(p[0]-q[0])**2+(p[1]-q[1])**2;
+    if(d<bd){bd=d;best=x}
+  }
+  return best?go(best):false;
+}
+function toSvg(ev){const s=$('maze').querySelector('svg'),pt=s.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;const r=pt.matrixTransform(s.getScreenCTM().inverse());return[r.x,r.y]}
+function pointerMove(e){if(!S||S.done)return;const p=toSvg(e);for(let i=0;i<3;i++){if(!stepToward(p))break}}
+const mz=$('maze');
+mz.addEventListener('pointerdown',e=>{if(!e.target.closest('svg'))return;dragging=true;try{mz.setPointerCapture(e.pointerId)}catch(_){}pointerMove(e)});
+mz.addEventListener('pointermove',e=>{if(dragging)pointerMove(e)});
+['pointerup','pointercancel'].forEach(t=>mz.addEventListener(t,()=>{dragging=false}));
+
+const KEYS={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
+document.addEventListener('keydown',e=>{
+  const tg=e.target.tagName;if(tg==='INPUT'||tg==='SELECT'||tg==='TEXTAREA')return;
+  const v=KEYS[e.key];if(!v||!S||S.done)return;e.preventDefault();
+  const G=S.m.G,cur=S.trail[S.trail.length-1].n,c=cc(G,cur);let best=null,bc=.4;
+  for(const x of G.adj[cur]){
+    if(!G.edges[x.e].open)continue;
+    const q=cc(G,x.n),dx=q[0]-c[0],dy=q[1]-c[1],l=Math.hypot(dx,dy)||1,cs=(dx*v[0]+dy*v[1])/l;
+    if(cs>bc){bc=cs;best=x}
+  }
+  if(best)go(best);
+});
+setInterval(()=>{if(S&&S.t0&&!S.done)$('timer').textContent='⏱ '+((performance.now()-S.t0)/1000).toFixed(1)+'秒'},200);
+
+$('newBtn').onclick=()=>{$('seed').value=Math.floor(Math.random()*90000)+10000;generate()};
+$('ansBtn').onclick=()=>{showAns=!showAns;$('ansBtn').textContent=showAns?'答えをかくす':'答えを見る';drawDyn()};
+$('resetBtn').onclick=()=>{S.trail=[{n:S.m.start,e:-1}];S.t0=null;S.tEnd=null;S.done=false;$('msg').textContent='';$('timer').textContent='';drawDyn()};
+['shape','algo','goal','size','aspect','loops'].forEach(id=>$(id).addEventListener('input',generate));
+$('seed').addEventListener('change',generate);
+document.querySelectorAll('.presets button').forEach(b=>b.onclick=()=>{
+  const p=PRESETS[b.dataset.p];$('size').value=p.v;$('algo').value=p.algo;$('loops').value=p.loops;
+  document.querySelectorAll('.presets button').forEach(x=>x.classList.toggle('on',x===b));
+  $('seed').value=Math.floor(Math.random()*90000)+10000;generate();
+});
+
+$('printBtn').onclick=()=>{
+  const n=Math.max(1,Math.min(40,Math.floor(+$('pcount').value)||1)),same=$('psame').checked,title=($('ptitle').value||'めいろ').replace(/[<>&]/g,'');
+  const withAns=$('pans').checked,o=readOpts();let sheets='',ans='',mm0=null;
+  for(let k=0;k<n;k++){
+    const sd=same?seed:Math.min(999999,seed+k),m=(same&&k>0)?mm0:makeMaze(sd,o);if(k===0)mm0=m;
+    sheets+=`<section class="sheet"><div><h1>${title}</h1><div class="nm">なまえ：＿＿＿＿＿＿＿＿＿＿　　じかん：＿＿＿ふん＿＿＿びょう</div></div><div class="mz">${svgMarkup(m)}</div><div class="ft">めいろ番号 ${sd} ・ スタート（S）からゴール（G）まで</div></section>`;
+    if(withAns&&!(same&&k>0))ans+=`<figure>${svgMarkup(m,{answer:true})}<figcaption>めいろ番号 ${sd}</figcaption></figure>`;
+  }
+  $('printArea').innerHTML=sheets+(withAns?`<section class="ansSec"><h2>こたえ</h2><div class="agrid">${ans}</div></section>`:'');
+  window.print();
+};
+
+$('seed').value=Math.floor(Math.random()*90000)+10000;
+generate();
+</script>
+</body>
+</html>
