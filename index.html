@@ -31,6 +31,10 @@ input[type=range]{width:100%;min-height:40px}
 #timer{font-size:13px;color:#475569;text-align:center}
 .help{font-size:12px;color:#64748b;text-align:center;margin-top:4px}
 #printArea{display:none}
+#pdfBox{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+#pdfBox[hidden]{display:none}
+#pdfBox .card{width:100%;max-width:360px;text-align:center}
+#pdfBox .row{justify-content:center;margin-top:10px}
 @media print{
  @page{size:A4 portrait;margin:12mm}
  body{background:#fff}
@@ -135,6 +139,10 @@ input[type=range]{width:100%;min-height:40px}
  </section>
 </main>
 <div id="printArea"></div>
+<div id="pdfBox" hidden><div class="card">
+ <div id="pdfMsg"></div>
+ <div class="row"><button class="primary" id="pdfShare">🖨 プリント画面を開く</button><button id="pdfClose">閉じる</button></div>
+</div></div>
 
 <script>
 /*LOGIC_START*/
@@ -412,15 +420,105 @@ document.querySelectorAll('.presets button').forEach(b=>b.onclick=()=>{
 
 $('printBtn').onclick=()=>{
   const n=Math.max(1,Math.min(40,Math.floor(+$('pcount').value)||1)),same=$('psame').checked,title=($('ptitle').value||'めいろ').replace(/[<>&]/g,'');
-  const withAns=$('pans').checked,o=readOpts();let sheets='',ans='',mm0=null;
+  const withAns=$('pans').checked,o=readOpts();let sheets='',ans='',mm0=null;const sl=[],al=[];
   for(let k=0;k<n;k++){
     const sd=same?seed:Math.min(999999,seed+k),m=(same&&k>0)?mm0:makeMaze(sd,o);if(k===0)mm0=m;
+    sl.push({m,sd});if(withAns&&!(same&&k>0))al.push({m,sd});
     sheets+=`<section class="sheet"><div><h1>${title}</h1><div class="nm">なまえ：＿＿＿＿＿＿＿＿＿＿　　じかん：＿＿＿ふん＿＿＿びょう</div></div><div class="mz">${svgMarkup(m)}</div><div class="ft">めいろ番号 ${sd} ・ スタート（S）からゴール（G）まで</div></section>`;
     if(withAns&&!(same&&k>0))ans+=`<figure>${svgMarkup(m,{answer:true})}<figcaption>めいろ番号 ${sd}</figcaption></figure>`;
   }
   $('printArea').innerHTML=sheets+(withAns?`<section class="ansSec"><h2>こたえ</h2><div class="agrid${same?' one':''}">${ans}</div></section>`:'');
+  // ホーム画面のアプリ（iPhone・iPad）はPDFを作って共有画面から印刷する
+  if(navigator.standalone===true){makePdf(title,sl,al,same);return}
   window.print();
 };
+
+/* ===== ホーム画面アプリ用のPDF印刷 ===== */
+let pdfFile=null,pdfJob=0;
+const MM=150/25.4,PW=1240,PH=1754,MG=Math.round(12*MM); // A4・150dpi
+function svgImage(svg,w,h){
+  return new Promise((ok,ng)=>{
+    const im=new Image();im.onload=()=>ok(im);im.onerror=ng;
+    im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.replace('<svg ',`<svg width="${w}" height="${h}" `));
+  });
+}
+async function drawMaze(g,m,x,y,maxW,maxH,answer){
+  const b=m.G.bbox,r=(b.h+8)/(b.w+8);
+  let w=maxW,h=w*r;if(h>maxH){h=maxH;w=h/r}
+  w=Math.round(w);h=Math.round(h);
+  const im=await svgImage(svgMarkup(m,{answer}),w,h);
+  g.drawImage(im,x+(maxW-w)/2,y,w,h);
+  return h;
+}
+function text(g,str,x,y,pt,opt){
+  opt=opt||{};
+  g.font=`${opt.bold?'bold ':''}${Math.round(pt*150/72)}px system-ui,-apple-system,"Hiragino Sans",sans-serif`;
+  g.fillStyle=opt.color||'#1e293b';g.textAlign=opt.align||'left';g.textBaseline='top';
+  g.fillText(str,x,y,PW-2*MG);
+}
+function jpegBytes(cv){
+  const b=atob(cv.toDataURL('image/jpeg',.92).split(',')[1]),u=new Uint8Array(b.length);
+  for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;
+}
+function buildPdf(imgs){
+  const enc=new TextEncoder(),parts=[],off=[];let len=0;
+  const put=d=>{const u=typeof d==='string'?enc.encode(d):d;parts.push(u);len+=u.length};
+  const obj=(n,body,stream)=>{off[n]=len;put(`${n} 0 obj\n${body}\n`);if(stream){put('stream\n');put(stream);put('\nendstream\n')}put('endobj\n')};
+  put('%PDF-1.4\n');
+  obj(1,'<</Type/Catalog/Pages 2 0 R>>');
+  obj(2,`<</Type/Pages/Count ${imgs.length}/Kids[${imgs.map((_,i)=>(3+i*3)+' 0 R').join(' ')}]>>`);
+  imgs.forEach((img,i)=>{
+    const p=3+i*3,c='q 595.28 0 0 841.89 0 0 cm /Im Do Q';
+    obj(p,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.28 841.89]/Resources<</XObject<</Im ${p+2} 0 R>>>>/Contents ${p+1} 0 R>>`);
+    obj(p+1,`<</Length ${c.length}>>`,c);
+    obj(p+2,`<</Type/XObject/Subtype/Image/Width ${PW}/Height ${PH}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${img.length}>>`,img);
+  });
+  const x=len,n=3+imgs.length*3;
+  put(`xref\n0 ${n}\n0000000000 65535 f \n`);
+  for(let i=1;i<n;i++)put(String(off[i]).padStart(10,'0')+' 00000 n \n');
+  put(`trailer\n<</Size ${n}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);
+  return new Blob(parts,{type:'application/pdf'});
+}
+async function makePdf(title,sl,al,same){
+  const job=++pdfJob,cv=document.createElement('canvas');cv.width=PW;cv.height=PH;
+  const g=cv.getContext('2d'),imgs=[],W=PW-2*MG;
+  const blank=()=>{g.fillStyle='#fff';g.fillRect(0,0,PW,PH)};
+  const per=same?1:6,total=sl.length+Math.ceil(al.length/per);
+  pdfFile=null;$('pdfShare').hidden=true;$('pdfBox').hidden=false;
+  const prog=()=>{$('pdfMsg').textContent=`プリントを作っています… ${imgs.length} / ${total}`};
+  try{
+    prog();
+    for(const {m,sd} of sl){
+      blank();
+      text(g,title,MG,MG,22,{bold:true});
+      text(g,'なまえ：＿＿＿＿＿＿＿＿＿＿　　じかん：＿＿＿ふん＿＿＿びょう',MG,MG+75,12);
+      await drawMaze(g,m,MG,MG+150,W,Math.round(218*MM),false);
+      text(g,`めいろ番号 ${sd} ・ スタート（S）からゴール（G）まで`,PW-MG,PH-MG-22,10,{align:'right',color:'#475569'});
+      imgs.push(jpegBytes(cv));if(job!==pdfJob)return;prog();
+    }
+    for(let i=0;i<al.length;i+=per){
+      blank();text(g,'こたえ',MG,MG,16,{bold:true});
+      const cols=same?1:2,rows=same?1:3,gap=Math.round(6*MM),top=MG+60;
+      const cw=(W-gap*(cols-1))/cols,ch=(PH-MG-top-gap*(rows-1))/rows;
+      for(let k=0;k<per&&i+k<al.length;k++){
+        const {m,sd}=al[i+k],x=MG+(k%cols)*(cw+gap),y=top+Math.floor(k/cols)*(ch+gap);
+        const h=await drawMaze(g,m,x,y,cw,ch-30,true);
+        text(g,`めいろ番号 ${sd}`,x,y+h+6,9,{color:'#475569'});
+      }
+      imgs.push(jpegBytes(cv));if(job!==pdfJob)return;prog();
+    }
+    const name=(title.replace(/[\\/:*?"|]/g,'')||'めいろ')+'.pdf';
+    pdfFile=new File([buildPdf(imgs)],name,{type:'application/pdf'});
+    if(navigator.canShare&&navigator.canShare({files:[pdfFile]})){
+      $('pdfMsg').textContent='できました！下のボタンを押して、出てきた画面で「プリント」を選んでください。';
+      $('pdfShare').hidden=false;
+    }else $('pdfMsg').textContent='この端末ではアプリから印刷できません。Safariで開いて印刷してください。';
+  }catch(e){$('pdfMsg').textContent='プリントを作れませんでした。Safariで開いて印刷してください。'}
+}
+$('pdfShare').onclick=()=>{
+  if(pdfFile)navigator.share({files:[pdfFile]}).catch(e=>{if(e.name!=='AbortError')$('pdfMsg').textContent='共有画面を開けませんでした。Safariで開いて印刷してください。'});
+};
+$('pdfClose').onclick=()=>{pdfJob++;pdfFile=null;$('pdfBox').hidden=true};
 
 $('seed').value=Math.floor(Math.random()*90000)+10000;
 generate();
